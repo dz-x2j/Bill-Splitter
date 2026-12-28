@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Split the check</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Split the bill</title>
 <meta name="claude:search" content="A phone-friendly bill splitter and tip calculator. Take a photo of a receipt or type in the total, then split it evenly or tap the items each person had to see what they owe with tax and tip. Copy an itemized list to paste into a text message. Shows white paper receipts in blue and white with a yellow tray. Also known as a check splitter, receipt scanner or shared bill calculator.">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Split check"><meta name="theme-color" content="#0b50c8">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Split the bill"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b50c8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e8f0fe,#0b1526);--ink:light-dark(#0d1b2e,#eef4ff);--paper:light-dark(#fff,#14233b);--soft:light-dark(#44536a,#b6c4d8);--line:light-dark(#cfd9e8,#2c3f5c);--edge:light-dark(#6b7a90,#7f93b0);--pri:light-dark(#0b50c8,#8ab4ff);--on:light-dark(#fff,#0b1526);--pick:light-dark(#dbe8ff,#1d3558)}
@@ -14,7 +14,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 label.btn{display:flex;align-items:center;justify-content:center;gap:10px}.wide{width:100%;margin-top:10px}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
-main{max-width:600px;margin:auto;padding:16px 16px 48px}
+html,body{height:100%}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#0b50c8;z-index:9}
+main{max-width:600px;margin:auto;padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+main.home{max-width:none;min-height:100%;padding:0;background:#0b50c8;color:#fff;display:flex}
+#say{position:fixed;top:0}.home :focus-visible{outline-color:#fff}.ghost{background:none;border-color:#fff;color:#fff}
 h1,h2,p{margin:0}h1{font-size:28px;line-height:1.1;font-weight:700}h2{font-size:18px;line-height:1.2;font-weight:700}
 button,input,.btn{font:inherit;color:inherit;min-height:44px;border-radius:10px}
 button,.btn{cursor:pointer;border:1.5px solid var(--edge);background:var(--paper);padding:8px 14px;font-weight:600}
@@ -32,8 +36,8 @@ input:not([type=file]){width:100%;border:1.5px solid var(--edge);background:var(
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chips button{display:inline-flex;align-items:center;gap:8px}
 .dot{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:13px;font-weight:700;flex:none;box-shadow:0 0 0 2px var(--paper)}
 .dots{display:flex;gap:2px}
-.top{background:#0b50c8;color:#fff;margin:-16px -16px 16px;padding:22px 16px 22px;border-radius:0 0 28px 28px;text-align:center}
-.top h1{text-align:left}.top p{margin-top:12px}.top>svg{display:block;width:100%;max-height:26vh;margin:10px auto 16px}
+.top{flex:1;display:flex;flex-direction:column;gap:14px;width:100%;max-width:600px;margin:0 auto;text-align:center;padding:calc(24px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
+.top h1{font-size:34px;margin-top:8px}.top>svg{display:block;width:100%;flex:1 1 180px;min-height:120px;max-height:52vh;margin:auto}.top .paper{color:var(--ink);margin:auto 0}
 .scan{background:#fff;color:#0b50c8;border:0;--lens:#fff;font-weight:700}.scan:focus-within{outline-color:#fff}.main{--lens:var(--pri)}
 .who summary{display:flex;align-items:center;gap:10px;min-height:50px;cursor:pointer;list-style:none;border-bottom:1px dashed var(--line);font-weight:600}
 .who summary::-webkit-details-marker{display:none}.who summary span:nth-child(2){flex:1;overflow-wrap:anywhere}
@@ -116,10 +120,11 @@ const HERO=`<svg viewBox="0 0 360 250" role="img" aria-label="A paper receipt to
 const photo=(id,label,cls)=>`<label class="btn ${cls}" for="${id}">${CAM}<span>${label}</span><input class="sr" type="file" id="${id}" accept="image/*" multiple></label>`;
 
 function start(){
-  if(busy)return`<div class="top"><h1>Split the check</h1></div><div class="paper stack" style="text-align:center;padding-block:48px"><div class="spin"></div><h2>Reading your receipt</h2><p class="soft" id="pg">${busy==='phone'?'Getting the reader ready':'This can take up to a minute. If Claude asks for permission, choose allow.'}</p>${btn('stop','stop','Stop')}</div>`;
+  if(busy)return`<div class="top"><h1>Split the bill</h1><div class="paper stack" style="padding-block:48px"><div class="spin"></div><h2>Reading your receipt</h2><p class="soft" id="pg">${busy==='phone'?'Getting the reader ready':'This can take up to a minute. If Claude asks for permission, choose allow.'}</p>${btn('stop','stop','Stop')}</div></div>`;
   const has=s.items.length||s.total;
-  return`<div class="top"><h1>Split the check</h1>${HERO}${photo('snap','Scan receipt','scan big')}<p>Snap a photo. Then tap what you had.${window.claude?'':' Your photo stays on your phone.'}</p></div><div class="stack">${err?`<p class="note" style="margin:0" role="alert">${esc(err)}</p>`:''}
-  ${btn('typeT','typeT','Type it in instead')}
+  return`<div class="top"><h1>Split the bill</h1>${HERO}${err?`<p class="note" style="margin:0;color:var(--ink);text-align:left" role="alert">${esc(err)}</p>`:''}
+  <p>Snap a photo. Then tap what you had.${window.claude?'':' Your photo stays on your phone.'}</p>
+  ${photo('snap','Scan receipt','scan big')}${btn('typeT','typeT','Type it in instead',undefined,'ghost')}
   <div class="row">${has?btn('back','back','Back to last bill',undefined,'text'):'<span></span>'}${btn('demo','demo','See an example',undefined,'text')}</div></div>`;
 }
 function tipCard(){
@@ -167,7 +172,7 @@ function refresh(){
   }
   b.innerHTML=`<span>${esc(who)}</span><b>${usd(amt)}</b>${even||s.people.length<2?btn('cpb','cp','Copy itemized list'):btn('cp1','cp1',`Copy ${s.on===1?'my':esc(s.people[cur()].name)+'’s'} list`)+btn('cpb','cp','Copy the group list')}`;
 }
-function render(){const id=document.activeElement?.id;$('app').innerHTML=s.view==='bill'?bill():start();refresh();if(id)$(id)?.focus({preventScroll:true})}
+function render(){const id=document.activeElement?.id;$('app').className=s.view==='bill'?'':'home';$('app').innerHTML=s.view==='bill'?bill():start();refresh();if(id)$(id)?.focus({preventScroll:true})}
 const say=t=>{$('say').textContent='';setTimeout(()=>$('say').textContent=t,50)};
 const go=v=>{s.view=v;err='';render();scrollTo(0,0)};
 
