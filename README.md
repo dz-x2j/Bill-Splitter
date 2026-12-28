@@ -12,3 +12,5 @@ A phone-friendly web app that splits a shared bill.
 ## Files
 
 - `index.html` is the whole app. It has no build step.
+- `vendor/` holds the free photo reader (Tesseract.js 5.1.1 and its English data, Apache 2.0 license). The photo is read on the phone and is never uploaded.
+- `icon.png`, `icon-180.png`, `icon.svg` and `manifest.webmanifest` give the app its home screen icon.
