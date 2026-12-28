@@ -32,7 +32,7 @@ input:not([type=file]){width:100%;border:1.5px solid var(--edge);background:var(
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .row>button{flex:none}.stack{display:grid;gap:12px}.soft{color:var(--soft);font-size:14px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:12px;border:1.5px solid var(--ink);border-radius:12px;padding:3px;background:var(--paper)}
-.seg button{border:0;border-radius:8px}.seg [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.seg button{border:0;border-radius:8px;font-size:15px;padding-inline:6px}.seg [aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chips button{display:inline-flex;align-items:center;gap:8px}
 .dot{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:13px;font-weight:700;flex:none;box-shadow:0 0 0 2px var(--paper)}
 .dots{display:flex;gap:2px}
@@ -81,7 +81,7 @@ const usd=c=>(c<0?'-':'')+'$'+(Math.abs(c)/100).toLocaleString('en-US',{minimumF
 const cents=v=>{const n=parseFloat(String(v??'').replace(/[^0-9.]/g,''));return isFinite(n)?Math.min(Math.round(n*100),1e8):0};
 const plain=c=>c?(c/100).toFixed(2):'';
 const KEY='split-the-check-1';
-const fresh=()=>({view:'start',name:'',mode:'even',total:null,n:2,items:[],tax:0,fees:0,grat:0,disc:0,people:[{id:1,name:'Me'}],on:1,next:2,tip:{k:'pct',v:20},after:false,edit:false,ocr:false});
+const fresh=()=>({view:'start',name:'',mode:'even',total:null,n:2,items:[],tax:0,fees:0,grat:0,disc:0,people:[{id:1,name:'Me'}],on:1,next:2,tip:{k:'pct',v:20},after:false,edit:false,ocr:false,taxK:'amt',taxP:0,feesK:'amt',feesP:0,feeEven:false});
 let s=fresh(),busy=null,err='',ctl=null;
 
 // Shares a whole number of cents by weight. The parts always add back up to the total.
@@ -93,7 +93,9 @@ function alloc(total,w){
 }
 const tipOn=base=>s.tip.k==='amt'?s.tip.v:Math.round(base*s.tip.v/100);
 function calc(){
-  const items=s.items.reduce((a,i)=>a+i.p,0),sum=Math.max(0,items+s.tax+s.fees+s.grat-s.disc);
+  const items=s.items.reduce((a,i)=>a+i.p,0),b0=Math.max(0,items-s.disc);
+  if(s.taxK==='pct')s.tax=Math.round(b0*s.taxP/100);if(s.feesK==='pct')s.fees=Math.round(b0*s.feesP/100);
+  const sum=Math.max(0,items+s.tax+s.fees+s.grat-s.disc);
   const total=s.total??sum;
   const pre=total===sum,eBase=!pre?total:s.after?total-s.grat:total-s.tax-s.fees-s.grat+s.disc,iBase=s.after?sum-s.grat:items;
   const eTip=tipOn(Math.max(0,eBase)),iTip=items?tipOn(Math.max(0,iBase)):0;
@@ -103,9 +105,9 @@ function calc(){
     if(!who.length){un+=it.p;unN++;continue}
     alloc(it.p,who.map(()=>1)).forEach((c,k)=>{const j=ids.indexOf(who[k]);sub[j]+=c;mine[j].push({n:it.n,c,of:who.length})});
   }
-  const w=[...sub,un],part=v=>alloc(v,w),tax=part(s.tax),fees=part(s.fees),grat=part(s.grat),disc=part(s.disc),tip=part(iTip);
+  const w=[...sub,un],part=v=>alloc(v,w),tax=part(s.tax),fees=s.feeEven&&ids.length?[...alloc(s.fees,ids.map(()=>1)),0]:part(s.fees),grat=part(s.grat),disc=part(s.disc),tip=part(iTip);
   const all=w.map((v,i)=>({sub:v,tax:tax[i],fees:fees[i],grat:grat[i],disc:disc[i],tip:tip[i],items:mine[i]||[],total:Math.max(0,v+tax[i]+fees[i]+grat[i]-disc[i]+tip[i])}));
-  return{items,sum,total,pre,eBase,eTip,iTip,eEach:alloc(total+eTip,Array(s.n).fill(1)),all,un:all[all.length-1],unN};
+  return{items,b0,sum,total,pre,eBase,eTip,iTip,eEach:alloc(total+eTip,Array(s.n).fill(1)),all,un:all[all.length-1],unN};
 }
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}};
 const cur=()=>s.people.findIndex(p=>p.id===s.on);
@@ -136,21 +138,27 @@ function tipCard(){
 const COL=['#0b50c8','#c2255c','#0b7a75','#6b3fd4','#b85c00','#2b7a1f'];
 const dot=p=>`<span class="dot" style="background:${COL[(p.id-1)%6]}" aria-hidden="true">${esc(([...p.name.trim()][0]||'?').toUpperCase())}</span>`;
 const BAR='<section id="bar" class="bar" aria-label="Amount owed"></section>';
+function feeCard(){
+  const row=(k,label,a)=>{const pc=s[k+'K']==='pct';return`<div><label for="x${k}">${label}</label><div class="mini" style="margin-top:6px"><input id="x${k}" data-f="${k}" inputmode="decimal" autocomplete="off" placeholder="${pc?'0':'0.00'}" value="${pc?s[k+'P']||'':plain(s[k])}">${btn(a+'p',a+':pct','%<span class="sr"> percent of the items</span>',pc)}${btn(a+'a',a+':amt','$<span class="sr"> dollars</span>',!pc)}</div><p class="soft" id="${k}o" style="min-height:1.45em;margin-top:5px"></p></div>`};
+  return`<section class="paper"><h2>Tax and fees</h2><div class="stack" style="margin-top:10px">${row('tax','Sales tax','kt')}${row('fees','Service or convenience fees','kf')}
+  ${s.people.length>1?`<div><span id="fsl">Split the fees</span><div class="seg" role="group" aria-labelledby="fsl" style="margin-top:6px">${btn('fe0','fe:0','By what they ordered',!s.feeEven)}${btn('fe1','fe:1','Evenly',s.feeEven)}</div></div>`:''}</div>
+  <p class="soft" style="margin-top:10px">Tax is shared by what each person ordered.</p></section>`;
+}
 function bill(){
   const even=s.mode==='even',p=s.people[cur()];
   let h=`<div class="row"><h1 style="font-size:24px;overflow-wrap:anywhere">${esc(s.name||'Your bill')}</h1>${btn('new','new','New bill')}</div>
   <div class="seg" role="group" aria-label="How to split">${btn('m1','mode:even','Split evenly',even)}${btn('m2','mode:items','By item',!even)}</div>`;
-  if(even)return h+`<section class="paper"><label for="tot"><h2>Bill before tip</h2></label><input class="money" style="margin-top:8px" id="tot" data-f="total" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${plain(calc().total)}">
+  if(even)return h+`<section class="paper"><label for="tot"><h2>Bill before tip</h2></label><p class="soft">Include tax and any fees.</p><input class="money" style="margin-top:8px" id="tot" data-f="total" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${plain(calc().total)}">
   <div class="row" style="margin-top:18px"><h2>People</h2><div class="step">${btn('nm','n:-1','<span aria-hidden="true">&minus;</span><span class="sr">Fewer people</span>')}<output id="nn">${s.n}</output>${btn('np','n:1','<span aria-hidden="true">+</span><span class="sr">More people</span>')}</div></div></section>
   <section class="paper">${tipCard()}</section>${BAR}<section class="paper" id="eres"></section>`;
   h+=`<div class="chips" role="group" aria-label="Choose a person">${s.people.map(x=>btn('p'+x.id,'on:'+x.id,dot(x)+esc(x.name),x.id===s.on)).join('')}${btn('addp','addp','+ Add person')}</div>
   <section class="paper"><div class="row"><h2>${s.edit?'Fix the bill':p.id===1?'Tap what you had':'Tap what '+esc(p.name)+' had'}</h2>${s.items.length||s.edit?btn('ed','ed',s.edit?'Done':'Edit'):''}</div>
   ${p.id!==1&&!s.edit?btn('ren','ren','Rename or remove '+esc(p.name),undefined,'text soft'):''}${s.ocr&&!s.edit&&s.items.length?'<p class="soft" style="margin-top:6px">Please check these against your receipt. Tap Edit to fix a line.</p>':''}`;
   if(s.edit)h+=`<ul class="items edit" style="margin-top:10px">${s.items.map((it,i)=>`<li><input id="in${i}" data-f="in:${i}" aria-label="Item ${i+1} name" placeholder="Item name" value="${esc(it.n)}" autocomplete="off"><input id="ip${i}" data-f="ip:${i}" aria-label="Item ${i+1} price" inputmode="decimal" placeholder="0.00" value="${plain(it.p)}" autocomplete="off">${btn('del'+i,'del:'+i,`<span aria-hidden="true">&times;</span><span class="sr">Remove item ${i+1}</span>`)}</li>`).join('')}</ul>${btn('addi','addi','+ Add item',undefined,'wide')}
-  <div class="stack" style="margin-top:18px"><div class="f"><label for="xname">Place</label><input id="xname" data-f="name" maxlength="40" autocomplete="off" value="${esc(s.name)}"></div>${[['tax','Tax'],['fees','Fees'],['grat','Gratuity already on the bill'],['disc','Discount'],['total','Total printed on the bill']].map(([k,l])=>`<div class="f"><label for="x${k}">${l}</label><input id="x${k}" data-f="${k}" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${plain(s[k])}"></div>`).join('')}</div>`;
+  <div class="stack" style="margin-top:18px"><div class="f"><label for="xname">Place</label><input id="xname" data-f="name" maxlength="40" autocomplete="off" value="${esc(s.name)}"></div>${[['grat','Gratuity already on the bill'],['disc','Discount'],['total','Total printed on the bill']].map(([k,l])=>`<div class="f"><label for="x${k}">${l}</label><input id="x${k}" data-f="${k}" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${plain(s[k])}"></div>`).join('')}</div>`;
   else if(!s.items.length)h+=`<div class="stack" style="margin-top:12px">${photo('snap2','Scan receipt','main')}${btn('addi','addi','+ Add item')}</div>`;
   else h+=`<ul class="items" style="margin-top:8px">${s.items.map((it,i)=>{const who=s.people.filter(x=>it.who.includes(x.id));return`<li>${btn('it'+i,'it:'+i,`<span class="box" aria-hidden="true">${it.who.includes(s.on)?'<svg width="16" height="16" viewBox="0 0 16 16"><path d="m2 8 4 4 8-9" fill="none" stroke="currentColor" stroke-width="3"/></svg>':''}</span><span>${esc(it.n||'Item')}${who.length?`<span class="sr">, picked by ${esc(who.map(x=>x.name).join(', '))}</span>`:''}</span><span class="dots">${who.map(dot).join('')}</span><span>${usd(it.p)}</span>`,it.who.includes(s.on),'pick')}${s.people.length>1?btn('al'+i,'al:'+i,`All<span class="sr"> share ${esc(it.n||'item')}</span>`,who.length===s.people.length,'all'):''}</li>`}).join('')}</ul>${s.people.length>1?'<p class="soft" style="margin-top:10px">People who pick the same item split its price.</p>':''}`;
-  return h+`<div id="mis"></div></section><section class="paper">${tipCard()}</section>${BAR}<section class="paper" id="ires"></section>`;
+  return h+`<div id="mis"></div></section>${feeCard()}<section class="paper">${tipCard()}</section>${BAR}<section class="paper" id="ires"></section>`;
 }
 const extras=a=>[['Tax',a.tax],['Fees',a.fees],['Gratuity on the bill',a.grat],['Discount',-a.disc],['Tip',a.tip]].filter(x=>x[1]);
 const open=new Set([1]);
@@ -163,9 +171,10 @@ function refresh(){
   if(even){
     const hi=c.eEach[0],lo=c.eEach[s.n-1],k=c.eEach.filter(x=>x===hi).length;who='Each person pays';amt=hi;
     $('eres').innerHTML=`<h2>Bill and tip</h2>${hi!==lo?`<p class="soft">To match the total exactly, ${k} ${k===1?'person pays':'people pay'} ${usd(hi)} and ${s.n-k} ${s.n-k===1?'pays':'pay'} ${usd(lo)}.</p>`:''}
-    <div class="lines" style="margin-top:10px"><div><span>Bill</span><span>${usd(c.total)}</span></div><div><span>Tip</span><span>${usd(c.eTip)}</span></div><div class="t"><span>Total with tip</span><span>${usd(c.total+c.eTip)}</span></div></div>`;
+    <div class="lines" style="margin-top:10px"><div><span>Bill</span><span>${usd(c.total)}</span></div>${c.pre?[['Tax in the bill',s.tax],['Fees in the bill',s.fees]].filter(x=>x[1]).map(x=>`<div class="soft"><span>${x[0]}</span><span>${usd(x[1])}</span></div>`).join(''):''}<div><span>Tip</span><span>${usd(c.eTip)}</span></div><div class="t"><span>Total with tip</span><span>${usd(c.total+c.eTip)}</span></div></div>`;
   }else{
     const p=s.people[cur()];who=owes(p);amt=c.all[cur()].total;const d=s.total===null?0:s.total-c.sum;
+    for(const k of['tax','fees'])$(k+'o').textContent=s[k+'K']==='pct'?`Adds ${usd(s[k])}`:s[k]&&c.b0?`About ${Math.round(s[k]/c.b0*1000)/10}% of the items`:'';
     $('mis').innerHTML=d&&s.items.length?`<div class="note" role="status"><p>These lines add up to ${usd(c.sum)}. The bill says ${usd(s.total)}. Please check for a ${d>0?'missing item or price':'wrong or repeated item'}.</p>${btn('fix','fix','Use '+usd(c.sum),undefined,'text')}</div>`:'';
     $('ires').innerHTML=`<h2>Everyone's share</h2>${s.people.map((x,i)=>{const a=c.all[i];return`<details class="who" data-p="${x.id}"${open.has(x.id)?' open':''}><summary>${dot(x)}<span>${esc(x.name)}</span><span>${usd(a.total)}</span></summary><div class="lines">${a.items.map(t=>`<div><span>${esc(t.n||'Item')}${t.of>1?` <span class="soft">split ${t.of} ways</span>`:''}</span><span>${usd(t.c)}</span></div>`).join('')||'<div><span>Nothing picked yet</span></div>'}${extras(a).map(t=>`<div><span>${t[0]}</span><span>${usd(t[1])}</span></div>`).join('')}</div></details>`}).join('')}
     <div class="lines">${c.un.total?`<div><span>Not picked yet (${c.unN} ${c.unN===1?'item':'items'})</span><span>${usd(c.un.total)}</span></div>`:''}<div class="t"><span>Total with tip</span><span>${usd(c.sum+c.iTip)}</span></div></div>`;
@@ -281,6 +290,7 @@ async function read(files){
 }
 const DEMO={merchant:'Sample taqueria',items:[{name:'Al pastor tacos',qty:2,price:9.5},{name:'Carnitas burrito',qty:1,price:13.75},{name:'Chips and guacamole',qty:1,price:8.5},{name:'Horchata',qty:1,price:4.25},{name:'Jamaica',qty:1,price:4.25}],tax:4.13,total:44.38};
 
+const unit=(k,v)=>{if(v!==s[k+'K']){const c=calc();if(v==='pct')s[k+'P']=c.b0?Math.round(s[k]/c.b0*10000)/100:0;s[k+'K']=v;s.total=null}render();$('x'+k).focus()};
 const act={
   typeT(){const o=s;s=fresh();s.tip=o.tip.k==='pct'?o.tip:s.tip;s.mode='even';go('bill');$('tot').focus()},
   back(){go('bill')},new(){go('start')},stop(){ctl.abort();ctl=null;busy=null;render()},
@@ -288,6 +298,7 @@ const act={
   mode(v){s.mode=v;render()},n(v){s.n=Math.min(50,Math.max(1,s.n+ +v));$('nn').textContent=s.n;refresh();say(s.n+' people')},
   tip(v){s.tip={k:'pct',v:+v};render()},tipc(){s.tip={k:s.tip.k,v:s.tip.v,c:1};render();$('tv').focus()},
   tk(k){if(k!==s.tip.k)s.tip={k,v:0,c:1};render();$('tv').focus()},
+  kt(v){unit('tax',v)},kf(v){unit('fees',v)},fe(v){s.feeEven=v==='1';render()},
   on(v){s.on=+v;render()},addp(){person()},ren(){person(s.people[cur()])},
   rm(v){s.people=s.people.filter(p=>p.id!==+v);s.items.forEach(i=>i.who=i.who.filter(x=>x!==+v));s.on=1;$('dlg').close();render()},
   it(i){const w=s.items[i].who,k=w.indexOf(s.on);k<0?w.push(s.on):w.splice(k,1);render()},
@@ -301,7 +312,7 @@ addEventListener('click',e=>{const b=e.target.closest?.('[data-a]');if(!b)return
 addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;const[k,i]=f.split(':'),v=e.target.value;
   if(k==='name')s.name=v;else if(k==='in')s.items[i].n=v;else if(k==='ip')s.items[i].p=cents(v);
   else if(k==='tip')s.tip.v=s.tip.k==='amt'?cents(v):Math.min(100,cents(v)/100);
-  else if(k==='total')s.total=v.trim()?cents(v):null;else s[k]=cents(v);
+  else if(k==='total')s.total=v.trim()?cents(v):null;else{if(k==='tax'||k==='fees')s.total=null;if(s[k+'K']==='pct')s[k+'P']=Math.min(100,cents(v)/100);else s[k]=cents(v)}
   refresh()});
 addEventListener('toggle',e=>{const id=+e.target.dataset?.p;if(id)e.target.open?open.add(id):open.delete(id)},true);
 addEventListener('change',e=>{if(e.target.type==='file'){const f=[...e.target.files];e.target.value='';read(f)}});
